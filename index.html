@@ -1,0 +1,2132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Birthday Gift Portal</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep: #090610;
+      --accent-gold: #f6c453;
+      --accent-rose: #f472b6;
+      --glass-bg: rgba(18, 12, 28, 0.72);
+      --glass-border: rgba(255, 255, 255, 0.14);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-deep);
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+
+    .font-serif-display {
+      font-family: 'Playfair Display', Georgia, serif;
+    }
+
+    #webgl-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 5;
+      display: block;
+      touch-action: none;
+    }
+
+    .ui-layer {
+      position: relative;
+      z-index: 10;
+    }
+
+    .glass-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    .gate-card-transparent {
+      background: rgba(12, 8, 20, 0.14);
+      backdrop-filter: blur(2px);
+      -webkit-backdrop-filter: blur(2px);
+      border: 1px solid rgba(246, 196, 83, 0.35);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      18% { transform: translateX(-10px); }
+      36% { transform: translateX(9px); }
+      54% { transform: translateX(-7px); }
+      72% { transform: translateX(6px); }
+      90% { transform: translateX(-3px); }
+    }
+
+    .animate-shake {
+      animation: shake 0.45s cubic-bezier(.36, .07, .19, .97) both;
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+
+    .animate-float {
+      animation: floatSlow 3.2s ease-in-out infinite;
+    }
+
+    .pin-box {
+      width: 2.75rem;
+      height: 3.4rem;
+      text-align: center;
+      font-size: 1.4rem;
+      font-weight: 700;
+      border-radius: 0.85rem;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1.5px solid rgba(255, 255, 255, 0.16);
+      color: #fff;
+      transition: all 0.2s ease;
+      outline: none;
+    }
+
+    .pin-box:focus {
+      border-color: var(--accent-gold);
+      background: rgba(246, 196, 83, 0.12);
+      box-shadow: 0 0 0 3px rgba(246, 196, 83, 0.2);
+    }
+
+    .pin-box.filled {
+      border-color: rgba(246, 196, 83, 0.65);
+      background: rgba(246, 196, 83, 0.1);
+    }
+
+    .pin-box.error {
+      border-color: #f87171;
+      background: rgba(248, 113, 113, 0.14);
+    }
+
+    .scroll-section {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      padding: 2rem 1.25rem;
+      pointer-events: none;
+    }
+
+    .scroll-card {
+      pointer-events: auto;
+    }
+
+    .hidden-stage {
+      opacity: 0;
+      pointer-events: none;
+      visibility: hidden;
+      transition: opacity 0.6s ease, visibility 0.6s ease;
+    }
+
+    .active-stage {
+      opacity: 1;
+      pointer-events: auto;
+      visibility: visible;
+      transition: opacity 0.6s ease, visibility 0.6s ease;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-pink-500/30 selection:text-pink-100">
+
+  <!-- Stage 4 Background Photo + Blurry Division (behind 3D gift boxes) -->
+  <div id="gifts-bg-layer" class="fixed inset-0 z-0 hidden items-center justify-center p-4 overflow-hidden pointer-events-none">
+    <img src="gifts-bg.jpg" alt="Gifts background memory"
+      class="absolute inset-0 w-full h-full object-cover object-center" />
+    <div class="absolute inset-0 bg-black/35"></div>
+    <!-- Blurry division behind the 3 gift boxes -->
+    <div class="relative w-full max-w-4xl h-64 sm:h-80 rounded-3xl border border-amber-200/35 bg-slate-950/18 backdrop-blur-[4px] shadow-2xl"></div>
+  </div>
+
+  <!-- Shared 3D WebGL Canvas -->
+  <canvas id="webgl-canvas"></canvas>
+
+  <!-- Top Controls (Audio Mute + Lock Reset when unlocked) -->
+  <header class="fixed top-4 right-4 z-50 flex items-center gap-2">
+    <button id="sound-toggle-btn" type="button" aria-label="Toggle sound"
+      class="glass-card px-3 py-2 rounded-full text-xs font-medium text-slate-200 hover:text-amber-300 hover:border-amber-300/40 transition flex items-center gap-1.5 cursor-pointer">
+      <span id="sound-icon">🔊</span>
+      <span id="sound-label" class="hidden sm:inline">Sound On</span>
+    </button>
+  </header>
+
+  <!-- Looping Background Music (place your MP3 next to index.html as bg-music.mp3) -->
+  <audio id="bg-music" src="bg-music.mp3" loop preload="auto" playsinline></audio>
+
+  <!-- STAGE 0: 3D ANIMATED INTRO -->
+  <section id="stage-intro" class="ui-layer fixed inset-0 flex flex-col items-center justify-between py-14 px-4 active-stage bg-[#030206]/25">
+    <div class="mt-6 text-center pointer-events-none">
+      <p class="text-[11px] uppercase tracking-[0.35em] text-amber-200/80 font-medium">A Special Surprise</p>
+    </div>
+    <div class="text-center mb-4 flex flex-col items-center gap-5">
+      <h1 class="font-serif-display text-4xl sm:text-5xl font-bold bg-gradient-to-r from-amber-100 via-amber-200 to-amber-400 bg-clip-text text-transparent drop-shadow-lg">
+        For Someone Special
+      </h1>
+      <button id="intro-enter-btn" type="button"
+        class="px-7 py-3 rounded-full bg-white/10 hover:bg-white/20 border border-amber-200/40 text-amber-100 text-xs uppercase tracking-[0.22em] font-semibold backdrop-blur-md transition cursor-pointer">
+        Tap to Begin
+      </button>
+    </div>
+  </section>
+
+  <!-- STAGE 1: SECRET CODE GATE (030919) -->
+  <section id="stage-gate" class="ui-layer fixed inset-0 flex items-end justify-center px-4 pb-6 sm:pb-10 hidden-stage overflow-hidden">
+    <img src="gate-bg.jpg" alt="Birthday memory background"
+      style="filter: contrast(1.06) saturate(1.16) sepia(0.12) brightness(1.03);"
+      class="absolute inset-0 w-full h-full object-cover object-center pointer-events-none" />
+    <div class="absolute inset-0 bg-gradient-to-b from-amber-950/10 via-transparent to-black/50 pointer-events-none"></div>
+    <div id="gate-card" class="gate-card-transparent relative z-10 w-full max-w-md rounded-3xl p-5 sm:p-7 text-center">
+      <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-amber-400/12 border border-amber-200/40 mb-4 animate-float">
+        <span class="text-2xl">🎁</span>
+      </div>
+      <h1 class="font-serif-display text-2xl sm:text-3xl font-bold text-white mb-2">Enter Our Secret Code</h1>
+      <p class="text-sm text-slate-300 mb-6">Only the special 6-digit code unlocks what’s waiting inside.</p>
+
+      <form id="code-form" class="space-y-5" autocomplete="off">
+        <div id="pin-inputs" class="flex items-center justify-center gap-2 sm:gap-2.5">
+          <input type="text" inputmode="numeric" maxlength="1" class="pin-box" aria-label="Digit 1" data-idx="0" />
+          <input type="text" inputmode="numeric" maxlength="1" class="pin-box" aria-label="Digit 2" data-idx="1" />
+          <input type="text" inputmode="numeric" maxlength="1" class="pin-box" aria-label="Digit 3" data-idx="2" />
+          <input type="text" inputmode="numeric" maxlength="1" class="pin-box" aria-label="Digit 4" data-idx="3" />
+          <input type="text" inputmode="numeric" maxlength="1" class="pin-box" aria-label="Digit 5" data-idx="4" />
+          <input type="text" inputmode="numeric" maxlength="1" class="pin-box" aria-label="Digit 6" data-idx="5" />
+        </div>
+
+        <div class="flex items-center justify-end px-1">
+          <button id="clear-code-btn" type="button" class="text-xs text-slate-300 hover:text-white transition cursor-pointer">
+            Clear
+          </button>
+        </div>
+
+        <p id="gate-error" class="text-xs font-medium text-rose-400 min-h-[1.25rem]" role="alert"></p>
+
+        <button id="unlock-btn" type="submit"
+          class="w-full py-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-amber-200/45 text-amber-100 text-xs uppercase tracking-[0.22em] font-semibold backdrop-blur-md active:scale-[0.99] transition cursor-pointer">
+          Unlock Portal
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- STAGE 2: 3D INTERACTIVE CANDLE (TAP TO BLOW OUT) -->
+  <section id="stage-candle" class="ui-layer fixed inset-0 flex flex-col justify-start items-center pt-12 px-4 pointer-events-none hidden-stage">
+    <div class="text-center max-w-md mt-2">
+      <h2 id="candle-heading" class="font-serif-display text-3xl sm:text-4xl font-bold text-white drop-shadow">
+        Blow the candle
+      </h2>
+    </div>
+  </section>
+
+  <!-- STAGE 3: SCROLL-ANIMATED 3D CAKE -->
+  <main id="stage-cake" class="ui-layer hidden">
+    <!-- Fixed Scroll Progress HUD -->
+    <div class="fixed left-4 sm:left-6 top-1/2 -translate-y-1/2 z-40 hidden sm:flex flex-col items-center gap-2 pointer-events-none">
+      <div class="w-1.5 h-36 rounded-full bg-white/10 overflow-hidden">
+        <div id="scroll-progress-bar" class="w-full h-0 bg-gradient-to-b from-amber-200 via-amber-300 to-amber-500 rounded-full transition-all duration-75"></div>
+      </div>
+      <span id="scroll-pct" class="text-[10px] font-semibold tracking-widest text-amber-200/80">0%</span>
+    </div>
+
+    <!-- Scroll Spacers (keep 3D cake completely unobstructed while scrolling) -->
+    <section class="scroll-section" aria-hidden="true"></section>
+    <section class="scroll-section" aria-hidden="true"></section>
+    <section class="scroll-section" aria-hidden="true"></section>
+
+    <!-- Scroll Chapter 4 (Happy Birthday & View Your Gifts) -->
+    <section class="scroll-section justify-center items-end pb-16">
+      <div class="scroll-card glass-card max-w-md w-full rounded-3xl p-7 text-center">
+        <h2 class="font-serif-display text-3xl sm:text-4xl font-bold bg-gradient-to-r from-amber-100 via-amber-200 to-amber-400 bg-clip-text text-transparent mb-5">
+          Happy Birthday!
+        </h2>
+        <div class="flex items-center justify-center">
+          <button id="view-gifts-btn" type="button"
+            class="px-7 py-3 rounded-full bg-white/10 hover:bg-white/20 border border-amber-200/45 text-amber-100 text-xs uppercase tracking-[0.22em] font-semibold backdrop-blur-md active:scale-[0.99] transition cursor-pointer">
+            🎁 View Your Gifts
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- STAGE 4: 3D GIFT BOXES -->
+  <section id="stage-gifts" class="fixed inset-0 z-20 flex flex-col justify-between items-center py-12 px-4 pointer-events-none hidden-stage">
+    <div class="text-center max-w-md mt-6 pointer-events-auto">
+      <span id="gifts-badge" class="inline-block px-3 py-1 rounded-full text-[11px] uppercase tracking-[0.2em] bg-amber-400/12 text-amber-200 border border-amber-200/40 mb-3">
+        Your Surprises
+      </span>
+      <h2 id="gifts-title" class="font-serif-display text-3xl sm:text-4xl font-bold text-white drop-shadow">
+        Choose a Gift Box
+      </h2>
+      <p id="gifts-subtitle" class="text-sm text-slate-300 mt-2">
+        Tap to see your gift
+      </p>
+    </div>
+
+    <!-- Preloaded Gift Assets (inlined as base64) -->
+    <div class="hidden" aria-hidden="true">
+      <img id="gift1-asset" src="gift-flowers.png" alt="Flowers bouquet" />
+      <img id="gift2-asset" src="gift-letter.jpg" alt="Birthday letter" />
+    </div>
+
+    <!-- Gift Reveal Card (shown when zoomed box is tapped) -->
+    <div id="gift-preview-card" class="hidden glass-card max-w-md w-full rounded-3xl p-5 sm:p-6 text-center pointer-events-auto max-h-[84vh] flex flex-col items-center justify-between">
+      <h3 id="gift-preview-title" class="font-serif-display text-2xl sm:text-3xl font-bold text-white mb-3">Flowers for you</h3>
+      <div id="gift-preview-body" class="w-full flex items-center justify-center mb-4 overflow-hidden">
+        <img id="gift-preview-img" src="" alt="Your gift" class="hidden max-h-[54vh] w-auto max-w-full rounded-2xl object-contain shadow-xl border border-white/15" />
+        <div id="gift-soon-box" class="hidden py-8 px-4 flex flex-col items-center gap-3">
+          <div class="w-16 h-16 rounded-2xl bg-amber-400/15 border border-amber-200/40 flex items-center justify-center text-3xl animate-float">
+            ✨
+          </div>
+          <p class="text-base sm:text-lg font-medium text-amber-200">surprise will reveal soon!</p>
+        </div>
+      </div>
+      <button id="back-to-gifts-btn" type="button"
+        class="px-5 py-2.5 rounded-full border border-amber-200/40 bg-white/10 text-amber-100 text-xs uppercase tracking-[0.14em] font-medium hover:bg-white/20 transition cursor-pointer">
+        ← Back to All Gifts
+      </button>
+    </div>
+
+    <div id="gifts-bottom-controls" class="flex flex-col items-center gap-3 mb-6 pointer-events-auto">
+      <button id="gifts-back-btn" type="button"
+        class="hidden glass-card px-5 py-2.5 rounded-full text-xs text-slate-200 hover:text-white transition cursor-pointer">
+        ← Back to all 3 gift boxes
+      </button>
+    </div>
+  </section>
+
+  <script>
+    (function () {
+      const SECRET_CODE = '030919';
+
+      // App State
+      let currentStage = 'intro'; // 'intro' | 'gate' | 'candle' | 'cake' | 'gifts'
+      let introElapsed = 0;
+      let introAutoTimer = null;
+      let darkFadeProgress = 0;
+      let soundEnabled = true;
+      let candleExtinguished = false;
+      let extinguishProgress = 0;
+      let scrollProgress = 0;
+      let targetScrollProgress = 0;
+
+      // DOM Elements
+      const stageIntro = document.getElementById('stage-intro');
+      const introEnterBtn = document.getElementById('intro-enter-btn');
+      const stageGate = document.getElementById('stage-gate');
+      const stageCandle = document.getElementById('stage-candle');
+      const stageCake = document.getElementById('stage-cake');
+      const gateCard = document.getElementById('gate-card');
+      const codeForm = document.getElementById('code-form');
+      const pinInputs = Array.from(document.querySelectorAll('.pin-box'));
+      const clearCodeBtn = document.getElementById('clear-code-btn');
+      const gateError = document.getElementById('gate-error');
+      const candleHeading = document.getElementById('candle-heading');
+      const soundToggleBtn = document.getElementById('sound-toggle-btn');
+      const soundIcon = document.getElementById('sound-icon');
+      const soundLabel = document.getElementById('sound-label');
+      const scrollProgressBar = document.getElementById('scroll-progress-bar');
+      const scrollPct = document.getElementById('scroll-pct');
+      const viewGiftsBtn = document.getElementById('view-gifts-btn');
+      const stageGifts = document.getElementById('stage-gifts');
+      const giftsTitle = document.getElementById('gifts-title');
+      const giftsSubtitle = document.getElementById('gifts-subtitle');
+      const giftsBackBtn = document.getElementById('gifts-back-btn');
+      const giftPreviewCard = document.getElementById('gift-preview-card');
+      const giftPreviewTitle = document.getElementById('gift-preview-title');
+      const giftPreviewImg = document.getElementById('gift-preview-img');
+      const giftSoonBox = document.getElementById('gift-soon-box');
+      const gift1Asset = document.getElementById('gift1-asset');
+      const gift2Asset = document.getElementById('gift2-asset');
+      const backToGiftsBtn = document.getElementById('back-to-gifts-btn');
+      const giftsBgLayer = document.getElementById('gifts-bg-layer');
+      let selectedGiftIdx = -1; // -1 = all 3 visible, 0/1/2 = zoomed in
+      let hoveredGiftIdx = -1;
+      let giftOpened = false;
+
+      // --- Looping Background Music (bg-music.mp3) ---
+      const bgMusic = document.getElementById('bg-music');
+      bgMusic.volume = 0.7;
+
+      function tryPlayBgMusic() {
+        if (!soundEnabled) return;
+        bgMusic.muted = false;
+        const p = bgMusic.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      }
+
+      // Attempt autoplay on load, and guarantee start on first user gesture
+      tryPlayBgMusic();
+      ['pointerdown', 'keydown'].forEach(evt => {
+        document.addEventListener(evt, tryPlayBgMusic, { once: true, passive: true });
+      });
+
+      function startBgMusicFromGesture() {
+        tryPlayBgMusic();
+      }
+
+      function playHappyBirthdaySong() {
+        tryPlayBgMusic();
+      }
+
+      function stopHappyBirthdaySong() {}
+
+      function resumeBgMusicAfterBirthday() {
+        tryPlayBgMusic();
+      }
+
+      soundToggleBtn.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        soundIcon.textContent = soundEnabled ? '🔊' : '🔇';
+        soundLabel.textContent = soundEnabled ? 'Sound On' : 'Muted';
+        bgMusic.muted = !soundEnabled;
+        if (soundEnabled) {
+          tryPlayBgMusic();
+        } else {
+          bgMusic.pause();
+        }
+      });
+
+      // --- Stage 1: Secret Code Logic ---
+      function getEnteredCode() {
+        return pinInputs.map(inp => inp.value).join('');
+      }
+
+      function clearPins() {
+        pinInputs.forEach(inp => {
+          inp.value = '';
+          inp.classList.remove('filled', 'error');
+        });
+        gateError.textContent = '';
+        pinInputs[0].focus();
+      }
+
+      pinInputs.forEach((input, idx) => {
+        input.addEventListener('input', (e) => {
+          const val = e.target.value.replace(/\D/g, '');
+          e.target.value = val ? val[val.length - 1] : '';
+          gateError.textContent = '';
+          pinInputs.forEach(p => p.classList.remove('error'));
+
+          if (e.target.value) {
+            e.target.classList.add('filled');
+            if (idx < pinInputs.length - 1) {
+              pinInputs[idx + 1].focus();
+            } else if (getEnteredCode().length === 6) {
+              verifySecretCode();
+            }
+          } else {
+            e.target.classList.remove('filled');
+          }
+        });
+
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Backspace' && !input.value && idx > 0) {
+            pinInputs[idx - 1].focus();
+            pinInputs[idx - 1].value = '';
+            pinInputs[idx - 1].classList.remove('filled');
+          }
+        });
+
+        input.addEventListener('paste', (e) => {
+          e.preventDefault();
+          const pasted = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '').slice(0, 6);
+          if (!pasted) return;
+          pasted.split('').forEach((ch, i) => {
+            if (pinInputs[i]) {
+              pinInputs[i].value = ch;
+              pinInputs[i].classList.add('filled');
+            }
+          });
+          if (pasted.length === 6) {
+            verifySecretCode();
+          } else if (pinInputs[pasted.length]) {
+            pinInputs[pasted.length].focus();
+          }
+        });
+      });
+
+      clearCodeBtn.addEventListener('click', clearPins);
+
+      function verifySecretCode() {
+        const entered = getEnteredCode();
+        if (entered === SECRET_CODE) {
+          goToCandleStage();
+        } else {
+          gateError.textContent = entered.length < 6
+            ? 'Please enter all 6 digits of the secret code.'
+            : 'Incorrect secret code. Access denied.';
+          pinInputs.forEach(inp => inp.classList.add('error'));
+          gateCard.classList.remove('animate-shake');
+          void gateCard.offsetWidth;
+          gateCard.classList.add('animate-shake');
+        }
+      }
+
+      codeForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        verifySecretCode();
+      });
+
+      // --- Stage Transitions ---
+      function goToGateStage() {
+        if (currentStage !== 'intro') return;
+        if (introAutoTimer) { clearTimeout(introAutoTimer); introAutoTimer = null; }
+        currentStage = 'gate';
+        introGroup.visible = false;
+        stageIntro.classList.remove('active-stage');
+        stageIntro.classList.add('hidden-stage');
+        stageGate.classList.remove('hidden-stage');
+        stageGate.classList.add('active-stage');
+      }
+
+      introEnterBtn.addEventListener('click', () => {
+        startBgMusicFromGesture();
+        goToGateStage();
+      });
+
+      function goToCandleStage() {
+        currentStage = 'candle';
+        candleExtinguished = false;
+        extinguishProgress = 0;
+        candleHeading.textContent = 'Blow the candle';
+        candleGroup.scale.setScalar(0.78);
+
+        stageGate.classList.remove('active-stage');
+        stageGate.classList.add('hidden-stage');
+        stageCake.classList.add('hidden');
+        stageGifts.classList.remove('active-stage');
+        stageGifts.classList.add('hidden-stage');
+        stageCandle.classList.remove('hidden-stage');
+        stageCandle.classList.add('active-stage');
+
+        darkFadeProgress = 0;
+        scene.background = new THREE.Color(0x020105);
+        scene.fog.color.setHex(0x020105);
+        scene.fog.density = 0.055;
+        hemiLight.intensity = 0.06;
+        keyLight.intensity = 0.08;
+        fillLight.intensity = 0.04;
+        rimLight.intensity = 0.12;
+        starMat.opacity = 0.14;
+
+        candleGroup.visible = true;
+        introGroup.visible = false;
+        cakeGroup.visible = false;
+        giftsGroup.visible = false;
+        giftsBgLayer.classList.add('hidden');
+        giftsBgLayer.classList.remove('flex');
+        tableGroup.visible = true;
+        flameMesh.visible = true;
+        flameMesh.scale.set(1, 1, 1);
+        flameShaderMat.uniforms.uOpacity.value = 1.0;
+        flameHalo.visible = true;
+        flameHalo.material.opacity = 0.78;
+        candleGlowBackdrop.visible = true;
+        candleGlowBackdrop.material.opacity = 0.42;
+        candleLight.intensity = 4.2;
+        waxBody.material.emissiveIntensity = 0.28;
+        waxPoolGlow.material.emissiveIntensity = 0.95;
+        wickEmber.material.emissiveIntensity = 2.6;
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+
+      function goToCakeStage() {
+        currentStage = 'cake';
+        stageCandle.classList.remove('active-stage');
+        stageCandle.classList.add('hidden-stage');
+        stageCake.classList.remove('hidden');
+
+        scene.background = null;
+        scene.fog.color.setHex(0x090610);
+        scene.fog.density = 0.028;
+        hemiLight.intensity = 0.72;
+        keyLight.intensity = 1.55;
+        fillLight.intensity = 0.56;
+        rimLight.intensity = 1.35;
+        starMat.opacity = 0.65;
+
+        candleGroup.visible = false;
+        candleGlowBackdrop.visible = false;
+        cakeGroup.visible = true;
+        tableGroup.visible = true;
+        scrollProgress = 0;
+        targetScrollProgress = 0;
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        updateScrollProgress();
+
+        if (typeof confetti === 'function') {
+          confetti({
+            particleCount: 85,
+            spread: 70,
+            origin: { y: 0.6 },
+            colors: ['#f6c453', '#f472b6', '#a855f7', '#ffffff']
+          });
+        }
+      }
+
+      function goToGiftsStage() {
+        stopHappyBirthdaySong();
+        resumeBgMusicAfterBirthday();
+        currentStage = 'gifts';
+        selectedGiftIdx = -1;
+        giftOpened = false;
+        stageCake.classList.add('hidden');
+        stageGifts.classList.remove('hidden-stage');
+        stageGifts.classList.add('active-stage');
+
+        cakeGroup.visible = false;
+        candleGroup.visible = false;
+        tableGroup.visible = false;
+        giftsGroup.visible = true;
+        giftsBgLayer.classList.remove('hidden');
+        giftsBgLayer.classList.add('flex');
+
+        giftsTitle.textContent = 'Choose a Gift Box';
+        giftsSubtitle.textContent = 'Tap to see your gift';
+        giftsBackBtn.classList.add('hidden');
+        giftPreviewCard.classList.add('hidden');
+
+        giftBoxes.forEach((gb) => {
+          gb.group.visible = true;
+          gb.targetScale = 1.0;
+          gb.targetPos.copy(gb.homePos);
+          gb.lidTargetY = 0.42;
+          gb.lidTargetRotX = 0;
+        });
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+
+      viewGiftsBtn.addEventListener('click', () => {
+        goToGiftsStage();
+      });
+
+      function resetAllGiftsView() {
+        selectedGiftIdx = -1;
+        giftOpened = false;
+        giftsTitle.parentElement.classList.remove('hidden');
+        giftsTitle.textContent = 'Choose a Gift Box';
+        giftsSubtitle.textContent = 'Tap to see your gift';
+        giftsBackBtn.classList.add('hidden');
+        giftPreviewCard.classList.add('hidden');
+        giftBoxes.forEach((gb) => {
+          gb.group.visible = true;
+          gb.targetScale = 1.0;
+          gb.targetPos.copy(gb.homePos);
+          gb.lidTargetY = 0.42;
+          gb.lidTargetRotX = 0;
+        });
+      }
+
+      giftsBackBtn.addEventListener('click', resetAllGiftsView);
+      backToGiftsBtn.addEventListener('click', resetAllGiftsView);
+
+      // --- Three.js 3D Scene & Photorealistic Studio Environment ---
+      const canvas = document.getElementById('webgl-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x090610, 0.036);
+
+      // Procedural Studio Environment Map for Realistic Specular Reflections
+      const pmremGen = new THREE.PMREMGenerator(renderer);
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0x110c1c);
+      const softbox1 = new THREE.Mesh(
+        new THREE.PlaneGeometry(10, 6),
+        new THREE.MeshBasicMaterial({ color: 0xfff3dc, side: THREE.DoubleSide })
+      );
+      softbox1.position.set(6, 7, 6);
+      softbox1.lookAt(0, 0, 0);
+      envScene.add(softbox1);
+
+      const softbox2 = new THREE.Mesh(
+        new THREE.PlaneGeometry(8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xf9a8d4, side: THREE.DoubleSide })
+      );
+      softbox2.position.set(-7, 4, -5);
+      softbox2.lookAt(0, 0, 0);
+      envScene.add(softbox2);
+
+      const softbox3 = new THREE.Mesh(
+        new THREE.PlaneGeometry(12, 4),
+        new THREE.MeshBasicMaterial({ color: 0xfde68a, side: THREE.DoubleSide })
+      );
+      softbox3.position.set(0, 10, -2);
+      softbox3.lookAt(0, 0, 0);
+      envScene.add(softbox3);
+
+      const envRT = pmremGen.fromScene(envScene, 0.04);
+      scene.environment = envRT.texture;
+      pmremGen.dispose();
+
+      const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+      camera.position.set(0, 2.2, 7.2);
+
+      // Studio Three-Point + Hemisphere Lighting
+      const hemiLight = new THREE.HemisphereLight(0xfff1d6, 0x1a1426, 0.62);
+      scene.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(0xfff4e0, 1.4);
+      keyLight.position.set(4.5, 8.5, 5.5);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 22;
+      keyLight.shadow.camera.left = -4;
+      keyLight.shadow.camera.right = 4;
+      keyLight.shadow.camera.top = 4;
+      keyLight.shadow.camera.bottom = -4;
+      keyLight.shadow.bias = -0.0004;
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0xe9d5ff, 0.48);
+      fillLight.position.set(-5, 4, 4);
+      scene.add(fillLight);
+
+      const rimLight = new THREE.PointLight(0xf472b6, 1.1, 18);
+      rimLight.position.set(-4, 3.8, -4.5);
+      scene.add(rimLight);
+
+      // --- Procedural High-Detail Textures ---
+      function makeGlowTexture(innerColor, midColor, outerColor) {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        const g = ctx.createRadialGradient(128, 128, 4, 128, 128, 128);
+        g.addColorStop(0, innerColor);
+        g.addColorStop(0.28, midColor);
+        g.addColorStop(0.65, outerColor);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 256, 256);
+        return new THREE.CanvasTexture(c);
+      }
+
+      function makeWaxTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+        const grad = ctx.createLinearGradient(0, 0, 0, 512);
+        grad.addColorStop(0, '#ffd89c');
+        grad.addColorStop(0.18, '#ffedd5');
+        grad.addColorStop(0.6, '#faebd7');
+        grad.addColorStop(1, '#e8d5bc');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 512, 512);
+        for (let i = 0; i < 1200; i++) {
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(195,155,110,0.05)';
+          ctx.beginPath();
+          ctx.arc(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.encoding = THREE.sRGBEncoding;
+        return t;
+      }
+
+      function makeWaxBumpTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 600; i++) {
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
+          ctx.beginPath();
+          ctx.arc(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        return new THREE.CanvasTexture(c);
+      }
+
+      function makeMarbleTableTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#181422';
+        ctx.fillRect(0, 0, 512, 512);
+        for (let v = 0; v < 24; v++) {
+          ctx.strokeStyle = v % 3 === 0 ? 'rgba(246, 196, 83, 0.08)' : 'rgba(255, 255, 255, 0.06)';
+          ctx.lineWidth = 0.8 + Math.random() * 2.5;
+          ctx.beginPath();
+          let x = Math.random() * 512;
+          let y = 0;
+          ctx.moveTo(x, y);
+          while (y < 512) {
+            y += 24;
+            x += (Math.random() - 0.5) * 45;
+            ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.encoding = THREE.sRGBEncoding;
+        return t;
+      }
+
+      function makeButtercreamTextures(baseHex) {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = baseHex;
+        ctx.fillRect(0, 0, 512, 512);
+
+        const b = document.createElement('canvas');
+        b.width = 512;
+        b.height = 512;
+        const bctx = b.getContext('2d');
+        bctx.fillStyle = '#808080';
+        bctx.fillRect(0, 0, 512, 512);
+
+        // Rich palette-knife buttercream ridges & tiny air-pocket speckles
+        for (let y = 0; y < 512; y += 6) {
+          const light = y % 12 === 0;
+          ctx.strokeStyle = light ? 'rgba(255,255,255,0.12)' : 'rgba(180,140,120,0.06)';
+          ctx.lineWidth = 3;
+          bctx.strokeStyle = light ? 'rgba(255,255,255,0.28)' : 'rgba(0,0,0,0.24)';
+          bctx.lineWidth = 3;
+          ctx.beginPath();
+          bctx.beginPath();
+          ctx.moveTo(0, y);
+          bctx.moveTo(0, y);
+          for (let x = 0; x <= 512; x += 24) {
+            const dy = Math.sin(x * 0.035 + y * 0.15) * 3.0;
+            ctx.lineTo(x, y + dy);
+            bctx.lineTo(x, y + dy);
+          }
+          ctx.stroke();
+          bctx.stroke();
+        }
+        // Subtle vanilla bean / air micro-specks
+        for (let i = 0; i < 450; i++) {
+          ctx.fillStyle = 'rgba(90, 55, 30, 0.14)';
+          ctx.fillRect(Math.random() * 512, Math.random() * 512, 1.3, 1.3);
+        }
+        const map = new THREE.CanvasTexture(c);
+        map.encoding = THREE.sRGBEncoding;
+        map.wrapS = THREE.RepeatWrapping;
+        map.wrapT = THREE.RepeatWrapping;
+        map.repeat.set(3, 1);
+        const bumpMap = new THREE.CanvasTexture(b);
+        bumpMap.wrapS = THREE.RepeatWrapping;
+        bumpMap.wrapT = THREE.RepeatWrapping;
+        bumpMap.repeat.set(3, 1);
+        return { map, bumpMap };
+      }
+
+      // Multi-layer cut-cake interior texture (sponge + buttercream + berry jam)
+      function makeCutCakeInteriorTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        // Alternating sponge, cream, jam, sponge
+        ctx.fillStyle = '#e7b97c';
+        ctx.fillRect(0, 0, 256, 256);
+        // Bottom cream & jam layer
+        ctx.fillStyle = '#fffaf2';
+        ctx.fillRect(0, 92, 256, 22);
+        ctx.fillStyle = '#9f1239';
+        ctx.fillRect(0, 114, 256, 14);
+        ctx.fillStyle = '#fffaf2';
+        ctx.fillRect(0, 128, 256, 20);
+        // Top ganache crust
+        ctx.fillStyle = '#3b1d0e';
+        ctx.fillRect(0, 0, 256, 18);
+        // Porous sponge crumbs on sponge bands
+        for (let i = 0; i < 2400; i++) {
+          const y = Math.random() * 256;
+          if ((y > 18 && y < 92) || (y > 148 && y < 256)) {
+            ctx.fillStyle = i % 3 === 0 ? 'rgba(145,78,24,0.32)' : 'rgba(255,244,214,0.22)';
+            ctx.beginPath();
+            ctx.arc(Math.random() * 256, y, 0.7 + Math.random() * 2.0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.encoding = THREE.sRGBEncoding;
+        return t;
+      }
+
+      function makeSpongeTexture(baseHex, crumbHex) {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = baseHex;
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 2200; i++) {
+          ctx.fillStyle = i % 3 === 0 ? crumbHex : 'rgba(255,255,255,0.14)';
+          ctx.beginPath();
+          ctx.arc(Math.random() * 256, Math.random() * 256, 0.7 + Math.random() * 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.encoding = THREE.sRGBEncoding;
+        return t;
+      }
+
+      function makeStrawberryTextures() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 0, 256);
+        g.addColorStop(0, '#881337');
+        g.addColorStop(0.45, '#e11d48');
+        g.addColorStop(1, '#fb7185');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 256, 256);
+
+        const b = document.createElement('canvas');
+        b.width = 256;
+        b.height = 256;
+        const bctx = b.getContext('2d');
+        bctx.fillStyle = '#909090';
+        bctx.fillRect(0, 0, 256, 256);
+
+        for (let y = 18; y < 244; y += 18) {
+          const offset = (y % 36 === 0) ? 9 : 0;
+          for (let x = 12 + offset; x < 248; x += 18) {
+            bctx.fillStyle = '#303030';
+            bctx.beginPath();
+            bctx.ellipse(x, y, 4, 5.5, 0, 0, Math.PI * 2);
+            bctx.fill();
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.ellipse(x, y, 1.8, 3.0, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        const map = new THREE.CanvasTexture(c);
+        map.encoding = THREE.sRGBEncoding;
+        const bumpMap = new THREE.CanvasTexture(b);
+        return { map, bumpMap };
+      }
+
+      function makeStripedCandleTexture(c1, c2) {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = c1;
+        ctx.fillRect(0, 0, 128, 128);
+        ctx.strokeStyle = c2;
+        ctx.lineWidth = 14;
+        for (let i = -128; i < 256; i += 32) {
+          ctx.beginPath();
+          ctx.moveTo(i, 0);
+          ctx.lineTo(i + 128, 128);
+          ctx.stroke();
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.encoding = THREE.sRGBEncoding;
+        return t;
+      }
+
+      const waxTex = makeWaxTexture();
+      const waxBumpTex = makeWaxBumpTexture();
+      const marbleTex = makeMarbleTableTexture();
+      const strawberryTextures = makeStrawberryTextures();
+      const spongeTex = makeSpongeTexture('#eec186', 'rgba(165,92,35,0.28)');
+      const cutInteriorTex = makeCutCakeInteriorTexture();
+      const flameHaloTex = makeGlowTexture('rgba(255,240,190,0.95)', 'rgba(255,145,35,0.42)', 'rgba(255,80,10,0.08)');
+      const smokeTex = makeGlowTexture('rgba(226,232,240,0.55)', 'rgba(203,213,225,0.22)', 'rgba(148,163,184,0)');
+
+      // Grounded Marble Tabletop
+      const tableGroup = new THREE.Group();
+      tableGroup.visible = false;
+      const tableMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(6.5, 6.5, 0.25, 64),
+        new THREE.MeshPhysicalMaterial({
+          map: marbleTex,
+          roughness: 0.25,
+          metalness: 0.05,
+          clearcoat: 0.6,
+          clearcoatRoughness: 0.2
+        })
+      );
+      tableMesh.position.y = -2.08;
+      tableMesh.receiveShadow = true;
+      tableGroup.add(tableMesh);
+      scene.add(tableGroup);
+
+      // Background Floating Stars / Bokeh
+      const starCount = 260;
+      const starGeo = new THREE.BufferGeometry();
+      const starPos = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i++) {
+        starPos[i * 3] = (Math.random() - 0.5) * 26;
+        starPos[i * 3 + 1] = (Math.random() - 0.5) * 18;
+        starPos[i * 3 + 2] = (Math.random() - 0.5) * 20 - 4;
+      }
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+      const starMat = new THREE.PointsMaterial({
+        color: 0xfde68a,
+        size: 0.055,
+        transparent: true,
+        opacity: 0.65
+      });
+      const starField = new THREE.Points(starGeo, starMat);
+      scene.add(starField);
+
+      // --- STAGE 0: 3D ANIMATED INTRO GROUP (Golden Stardust Ring & Bokeh) ---
+      const introGroup = new THREE.Group();
+      scene.add(introGroup);
+
+      const ringCount = 220;
+      const ringGeo = new THREE.BufferGeometry();
+      const ringPos = new Float32Array(ringCount * 3);
+      for (let i = 0; i < ringCount; i++) {
+        const a = (i / ringCount) * Math.PI * 2;
+        const r = 1.9 + (Math.random() - 0.5) * 0.55;
+        ringPos[i * 3] = Math.cos(a) * r;
+        ringPos[i * 3 + 1] = Math.sin(a) * r + (Math.random() - 0.5) * 0.25;
+        ringPos[i * 3 + 2] = (Math.random() - 0.5) * 0.65;
+      }
+      ringGeo.setAttribute('position', new THREE.BufferAttribute(ringPos, 3));
+      const introParticles = new THREE.Points(
+        ringGeo,
+        new THREE.PointsMaterial({
+          color: 0xfde68a,
+          size: 0.085,
+          transparent: true,
+          opacity: 0.9,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      introGroup.add(introParticles);
+
+      const introHaloRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.9, 0.014, 12, 96),
+        new THREE.MeshBasicMaterial({
+          color: 0xf6c453,
+          transparent: true,
+          opacity: 0.45,
+          blending: THREE.AdditiveBlending
+        })
+      );
+      introGroup.add(introHaloRing);
+
+      const introInnerRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.42, 0.009, 10, 80),
+        new THREE.MeshBasicMaterial({
+          color: 0xfde68a,
+          transparent: true,
+          opacity: 0.32,
+          blending: THREE.AdditiveBlending
+        })
+      );
+      introGroup.add(introInnerRing);
+
+      // Soft warm radial light pool behind the candle to illuminate the darkness
+      const candleGlowBackdrop = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: makeGlowTexture('rgba(255,190,100,0.9)', 'rgba(255,120,25,0.34)', 'rgba(120,40,5,0.0)'),
+          transparent: true,
+          opacity: 0.42,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      candleGlowBackdrop.scale.set(6.2, 5.8, 1);
+      candleGlowBackdrop.position.set(0, 0.65, -0.9);
+      candleGlowBackdrop.visible = false;
+      scene.add(candleGlowBackdrop);
+
+      // --- Custom GLSL Animated Flame Shader ---
+      const flameShaderMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        uniforms: {
+          uTime: { value: 0 },
+          uOpacity: { value: 1.0 }
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          uniform float uTime;
+          void main() {
+            vUv = uv;
+            vec3 pos = position;
+            float sway = sin(uTime * 6.5 + pos.y * 5.0) * 0.035 * uv.y;
+            float flicker = cos(uTime * 11.0 + pos.y * 7.0) * 0.015 * uv.y;
+            pos.x += sway + flicker;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+          }
+        `,
+        fragmentShader: `
+          varying vec2 vUv;
+          uniform float uTime;
+          uniform float uOpacity;
+
+          float hash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          }
+          float noise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+              mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+              u.y
+            );
+          }
+
+          void main() {
+            vec2 uv = vUv;
+            float y = uv.y;
+            float x = (uv.x - 0.5) * 2.0;
+
+            float n = noise(vec2(x * 3.0, y * 4.5 - uTime * 5.5)) * 0.14;
+            float width = mix(0.65, 0.04, pow(y, 0.85)) + n * y;
+            float shape = smoothstep(width, width * 0.12, abs(x)) * smoothstep(0.0, 0.14, y) * smoothstep(1.0, 0.72, y);
+
+            vec3 blueBase = vec3(0.18, 0.45, 1.0);
+            vec3 hotCore = vec3(1.0, 0.97, 0.82);
+            vec3 amberTip = vec3(1.0, 0.42, 0.05);
+
+            vec3 col = mix(blueBase, hotCore, smoothstep(0.05, 0.34, y));
+            col = mix(col, amberTip, smoothstep(0.42, 0.92, y));
+
+            float coreBoost = smoothstep(0.35, 0.0, abs(x)) * smoothstep(0.15, 0.5, y) * smoothstep(0.85, 0.4, y);
+            col += vec3(0.45, 0.42, 0.3) * coreBoost;
+
+            gl_FragColor = vec4(col, shape * uOpacity);
+          }
+        `
+      });
+
+      // --- 3D REALISTIC CANDLE GROUP ---
+      const candleGroup = new THREE.Group();
+      candleGroup.visible = false;
+      scene.add(candleGroup);
+
+      const saucerPts = [
+        new THREE.Vector2(0, -1.95),
+        new THREE.Vector2(0.85, -1.95),
+        new THREE.Vector2(0.95, -1.88),
+        new THREE.Vector2(1.22, -1.78),
+        new THREE.Vector2(1.26, -1.70),
+        new THREE.Vector2(1.18, -1.68),
+        new THREE.Vector2(0.86, -1.79),
+        new THREE.Vector2(0.52, -1.79),
+        new THREE.Vector2(0, -1.79)
+      ];
+      const brassMat = new THREE.MeshStandardMaterial({
+        color: 0xd49b38,
+        metalness: 0.88,
+        roughness: 0.22
+      });
+      const saucer = new THREE.Mesh(new THREE.LatheGeometry(saucerPts, 56), brassMat);
+      saucer.castShadow = true;
+      saucer.receiveShadow = true;
+      candleGroup.add(saucer);
+
+      const waxPts = [
+        new THREE.Vector2(0, -1.79),
+        new THREE.Vector2(0.48, -1.79),
+        new THREE.Vector2(0.47, -0.4),
+        new THREE.Vector2(0.45, 0.72),
+        new THREE.Vector2(0.42, 0.86),
+        new THREE.Vector2(0.34, 0.81),
+        new THREE.Vector2(0.19, 0.75),
+        new THREE.Vector2(0, 0.74)
+      ];
+      const waxMat = new THREE.MeshPhysicalMaterial({
+        map: waxTex,
+        bumpMap: waxBumpTex,
+        bumpScale: 0.008,
+        color: 0xfff2dc,
+        roughness: 0.36,
+        metalness: 0.0,
+        clearcoat: 0.25,
+        clearcoatRoughness: 0.35,
+        emissive: 0xff8c24,
+        emissiveIntensity: 0.22
+      });
+      const waxBody = new THREE.Mesh(new THREE.LatheGeometry(waxPts, 52), waxMat);
+      waxBody.castShadow = true;
+      waxBody.receiveShadow = true;
+      candleGroup.add(waxBody);
+
+      const waxPoolGlow = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.29, 0.04, 36),
+        new THREE.MeshPhysicalMaterial({
+          color: 0xffedd5,
+          roughness: 0.08,
+          clearcoat: 1.0,
+          emissive: 0xff7b00,
+          emissiveIntensity: 0.85,
+          transparent: true,
+          opacity: 0.92
+        })
+      );
+      waxPoolGlow.position.y = 0.76;
+      candleGroup.add(waxPoolGlow);
+
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2 + (i % 3) * 0.19;
+        const len = 0.28 + ((i * 5) % 4) * 0.22;
+        const r = 0.452;
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(Math.cos(a) * (r - 0.02), 0.83, Math.sin(a) * (r - 0.02)),
+          new THREE.Vector3(Math.cos(a + 0.03) * r, 0.83 - len * 0.45, Math.sin(a + 0.03) * r),
+          new THREE.Vector3(Math.cos(a - 0.02) * (r + 0.006), 0.83 - len, Math.sin(a - 0.02) * (r + 0.006))
+        ]);
+        const dripTube = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.032, 8, false), waxMat);
+        candleGroup.add(dripTube);
+
+        const droplet = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 10), waxMat);
+        droplet.scale.set(1, 1.35, 1);
+        droplet.position.set(Math.cos(a - 0.02) * (r + 0.006), 0.83 - len, Math.sin(a - 0.02) * (r + 0.006));
+        candleGroup.add(droplet);
+      }
+
+      const wickCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.75, 0),
+        new THREE.Vector3(0.014, 0.92, 0.008),
+        new THREE.Vector3(0.024, 1.05, 0.012)
+      ]);
+      const wick = new THREE.Mesh(
+        new THREE.TubeGeometry(wickCurve, 12, 0.016, 8, false),
+        new THREE.MeshStandardMaterial({ color: 0x1a1715, roughness: 0.95 })
+      );
+      candleGroup.add(wick);
+
+      const wickEmber = new THREE.Mesh(
+        new THREE.SphereGeometry(0.022, 10, 10),
+        new THREE.MeshStandardMaterial({
+          color: 0x262626,
+          emissive: 0xff4500,
+          emissiveIntensity: 2.4
+        })
+      );
+      wickEmber.position.set(0.024, 1.05, 0.012);
+      candleGroup.add(wickEmber);
+
+      const flameMesh = new THREE.Group();
+      flameMesh.position.set(0.024, 1.02, 0.012);
+      const fp1 = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.82, 8, 16), flameShaderMat);
+      fp1.position.y = 0.36;
+      const fp2 = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.82, 8, 16), flameShaderMat);
+      fp2.position.y = 0.36;
+      fp2.rotation.y = Math.PI / 2;
+      flameMesh.add(fp1, fp2);
+      candleGroup.add(flameMesh);
+
+      const flameHalo = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: flameHaloTex,
+          transparent: true,
+          opacity: 0.65,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      flameHalo.scale.set(1.6, 1.8, 1);
+      flameHalo.position.set(0.024, 1.32, 0.012);
+      candleGroup.add(flameHalo);
+
+      const flameHitMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.85, 16, 16),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      flameHitMesh.position.y = 1.25;
+      candleGroup.add(flameHitMesh);
+
+      const candleLight = new THREE.PointLight(0xff9a36, 4.2, 10.5, 1.8);
+      candleLight.position.set(0.04, 1.45, 0.25);
+      candleGroup.add(candleLight);
+
+      const smokeParticles = [];
+      for (let i = 0; i < 20; i++) {
+        const sMat = new THREE.SpriteMaterial({
+          map: smokeTex,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false
+        });
+        const sSprite = new THREE.Sprite(sMat);
+        sSprite.position.set(0.024, 1.07, 0.012);
+        candleGroup.add(sSprite);
+        smokeParticles.push({
+          mesh: sSprite,
+          vx: (Math.random() - 0.5) * 0.01,
+          vy: 0.016 + Math.random() * 0.012,
+          vz: (Math.random() - 0.5) * 0.01,
+          life: 0,
+          delay: i * 0.045
+        });
+      }
+
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+
+      function triggerExtinguish() {
+        if (currentStage !== 'candle' || candleExtinguished) return;
+        candleExtinguished = true;
+        playHappyBirthdaySong();
+        candleHeading.textContent = 'Wish captured...';
+        smokeParticles.forEach(p => {
+          p.life = 0;
+          p.mesh.position.set(0.024 + (Math.random() - 0.5) * 0.03, 1.07, 0.012 + (Math.random() - 0.5) * 0.03);
+          p.mesh.scale.set(0.22, 0.22, 1);
+        });
+        setTimeout(() => {
+          if (currentStage === 'candle') {
+            goToCakeStage();
+          }
+        }, 1750);
+      }
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (currentStage !== 'gifts') {
+          hoveredGiftIdx = -1;
+          canvas.style.cursor = 'default';
+          return;
+        }
+        const rect = canvas.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+        const hitTargets = giftBoxes.filter(g => g.group.visible).map(g => g.hitBox);
+        const hits = raycaster.intersectObjects(hitTargets, false);
+        hoveredGiftIdx = hits.length > 0 ? hits[0].object.userData.giftIdx : -1;
+        canvas.style.cursor = hoveredGiftIdx !== -1 ? 'pointer' : 'default';
+      });
+
+      canvas.addEventListener('pointerdown', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+
+        if (currentStage === 'candle' && !candleExtinguished) {
+          const hits = raycaster.intersectObjects([flameHitMesh, fp1, fp2, waxBody], true);
+          if (hits.length > 0) {
+            triggerExtinguish();
+          }
+        } else if (currentStage === 'gifts') {
+          const hitTargets = giftBoxes.filter(g => g.group.visible).map(g => g.hitBox);
+          const hits = raycaster.intersectObjects(hitTargets, false);
+          if (hits.length > 0) {
+            const idx = hits[0].object.userData.giftIdx;
+            if (selectedGiftIdx === -1) {
+              selectGiftBox(idx);
+            } else if (selectedGiftIdx === idx && !giftOpened) {
+              openSelectedGift();
+            }
+          }
+        }
+      });
+
+      // --- 3D ARTISANAL REALISTIC BIRTHDAY CAKE ---
+      const cakeGroup = new THREE.Group();
+      cakeGroup.visible = false;
+      scene.add(cakeGroup);
+
+      // Porcelain & Gold-Rimmed Cake Stand
+      const standPts = [
+        new THREE.Vector2(0, -1.95),
+        new THREE.Vector2(0.95, -1.95),
+        new THREE.Vector2(0.82, -1.86),
+        new THREE.Vector2(0.32, -1.62),
+        new THREE.Vector2(0.24, -1.36),
+        new THREE.Vector2(0.45, -1.28),
+        new THREE.Vector2(2.12, -1.26),
+        new THREE.Vector2(2.26, -1.17),
+        new THREE.Vector2(2.18, -1.14),
+        new THREE.Vector2(2.05, -1.20),
+        new THREE.Vector2(0, -1.20)
+      ];
+      const porcelainMat = new THREE.MeshPhysicalMaterial({
+        color: 0xfafafa,
+        roughness: 0.12,
+        metalness: 0.04,
+        clearcoat: 0.9,
+        clearcoatRoughness: 0.1
+      });
+      const standMesh = new THREE.Mesh(new THREE.LatheGeometry(standPts, 64), porcelainMat);
+      standMesh.castShadow = true;
+      standMesh.receiveShadow = true;
+      cakeGroup.add(standMesh);
+
+      const goldRim = new THREE.Mesh(new THREE.TorusGeometry(2.21, 0.025, 12, 64), brassMat);
+      goldRim.rotation.x = Math.PI / 2;
+      goldRim.position.y = -1.16;
+      cakeGroup.add(goldRim);
+
+      // Realistic Conical Strawberry
+      const strawberryMat = new THREE.MeshPhysicalMaterial({
+        map: strawberryTextures.map,
+        bumpMap: strawberryTextures.bumpMap,
+        bumpScale: 0.015,
+        roughness: 0.24,
+        clearcoat: 0.78,
+        clearcoatRoughness: 0.16
+      });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.5 });
+      const berryPts = [
+        new THREE.Vector2(0, -0.14),
+        new THREE.Vector2(0.05, -0.09),
+        new THREE.Vector2(0.105, 0.01),
+        new THREE.Vector2(0.11, 0.07),
+        new THREE.Vector2(0.07, 0.115),
+        new THREE.Vector2(0, 0.12)
+      ];
+      const berryGeo = new THREE.LatheGeometry(berryPts, 20);
+
+      function createStrawberry(scale = 1) {
+        const g = new THREE.Group();
+        const berry = new THREE.Mesh(berryGeo, strawberryMat);
+        berry.castShadow = true;
+        g.add(berry);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.085, 5), leafMat);
+          leaf.position.set(Math.cos(a) * 0.045, 0.125, Math.sin(a) * 0.045);
+          leaf.rotation.z = -Math.cos(a) * 1.05;
+          leaf.rotation.x = Math.sin(a) * 1.05;
+          g.add(leaf);
+        }
+        g.scale.setScalar(scale);
+        return g;
+      }
+
+      // Realistic Raspberry (cluster of tiny drupelets)
+      const raspMat = new THREE.MeshPhysicalMaterial({
+        color: 0xbe123c,
+        roughness: 0.35,
+        clearcoat: 0.4
+      });
+      function createRaspberry(scale = 1) {
+        const g = new THREE.Group();
+        const rings = [
+          { y: -0.04, r: 0.038, n: 6 },
+          { y: 0.0, r: 0.048, n: 8 },
+          { y: 0.04, r: 0.04, n: 6 },
+          { y: 0.07, r: 0.02, n: 4 }
+        ];
+        rings.forEach(ring => {
+          for (let i = 0; i < ring.n; i++) {
+            const a = (i / ring.n) * Math.PI * 2;
+            const d = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), raspMat);
+            d.position.set(Math.cos(a) * ring.r, ring.y, Math.sin(a) * ring.r);
+            g.add(d);
+          }
+        });
+        g.scale.setScalar(scale);
+        return g;
+      }
+
+      // Realistic French Macaron
+      function createMacaron(shellColor, creamColor) {
+        const g = new THREE.Group();
+        const shellMat = new THREE.MeshStandardMaterial({ color: shellColor, roughness: 0.42 });
+        const top = new THREE.Mesh(new THREE.SphereGeometry(0.14, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), shellMat);
+        top.scale.set(1, 0.55, 1);
+        top.position.y = 0.028;
+        const bot = new THREE.Mesh(new THREE.SphereGeometry(0.14, 18, 12, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), shellMat);
+        bot.scale.set(1, 0.55, 1);
+        bot.position.y = -0.028;
+        const filling = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.132, 0.132, 0.056, 20),
+          new THREE.MeshStandardMaterial({ color: creamColor, roughness: 0.3 })
+        );
+        g.add(top, bot, filling);
+        return g;
+      }
+
+      // Piped Buttercream Rosette (Spiral TubeGeometry)
+      function createPipedRosette(color) {
+        const pts = [];
+        for (let i = 0; i <= 26; i++) {
+          const t = i / 26;
+          const ang = t * Math.PI * 4.5;
+          const rad = (1 - t) * 0.085;
+          pts.push(new THREE.Vector3(Math.cos(ang) * rad, t * 0.07, Math.sin(ang) * rad));
+        }
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const geo = new THREE.TubeGeometry(curve, 24, 0.028, 8, false);
+        const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.34 });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.castShadow = true;
+        return mesh;
+      }
+
+      // Organic Sculpted Tier Builder (with optional open cut-away wedge on bottom tier!)
+      function createArtisanTier(radius, height, buttercreamHex, ganacheHex, yPos, options = {}) {
+        const tier = new THREE.Group();
+        tier.position.y = yPos;
+
+        const bcTex = makeButtercreamTextures(buttercreamHex);
+        const creamMat = new THREE.MeshStandardMaterial({
+          map: bcTex.map,
+          bumpMap: bcTex.bumpMap,
+          bumpScale: 0.032,
+          roughness: 0.44,
+          metalness: 0.02
+        });
+
+        const cutAngle = options.cutWedge ? Math.PI * 0.22 : 0; // ~40 deg slice cut-out
+        if (options.cutWedge) {
+          // Open cylinder with slice removed
+          const bodyGeo = new THREE.CylinderGeometry(
+            radius, radius * 1.01, height, 64, 4, false,
+            cutAngle * 0.5, Math.PI * 2 - cutAngle
+          );
+          const body = new THREE.Mesh(bodyGeo, creamMat);
+          body.castShadow = true;
+          body.receiveShadow = true;
+          tier.add(body);
+
+          // Two exposed interior cut-face planes showing real sponge, cream & jam layers!
+          const interiorMat = new THREE.MeshStandardMaterial({
+            map: cutInteriorTex,
+            bumpMap: spongeTex,
+            bumpScale: 0.03,
+            roughness: 0.74,
+            side: THREE.DoubleSide,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -1
+          });
+          const planeGeo = new THREE.PlaneGeometry(radius, height);
+          const face1 = new THREE.Mesh(planeGeo, interiorMat);
+          face1.rotation.y = Math.PI / 2 - cutAngle * 0.5;
+          face1.position.set(Math.sin(cutAngle * 0.5) * radius * 0.5, 0, Math.cos(cutAngle * 0.5) * radius * 0.5);
+          tier.add(face1);
+
+          const face2 = new THREE.Mesh(planeGeo, interiorMat);
+          face2.rotation.y = Math.PI / 2 + cutAngle * 0.5;
+          face2.position.set(-Math.sin(cutAngle * 0.5) * radius * 0.5, 0, Math.cos(cutAngle * 0.5) * radius * 0.5);
+          tier.add(face2);
+        } else {
+          // Softly beveled LatheGeometry for organic frosted edges (no sharp cylinder corners!)
+          const h2 = height / 2;
+          const pts = [
+            new THREE.Vector2(0, -h2),
+            new THREE.Vector2(radius * 0.99, -h2),
+            new THREE.Vector2(radius * 1.01, -h2 + 0.06),
+            new THREE.Vector2(radius, 0),
+            new THREE.Vector2(radius * 0.995, h2 - 0.05),
+            new THREE.Vector2(radius * 0.95, h2),
+            new THREE.Vector2(0, h2)
+          ];
+          const body = new THREE.Mesh(new THREE.LatheGeometry(pts, 64), creamMat);
+          body.castShadow = true;
+          body.receiveShadow = true;
+          tier.add(body);
+        }
+
+        // Glossy Clearcoat Ganache Top
+        const ganacheMat = new THREE.MeshPhysicalMaterial({
+          color: ganacheHex,
+          roughness: 0.12,
+          metalness: 0.04,
+          clearcoat: 0.95,
+          clearcoatRoughness: 0.1
+        });
+
+        const ganacheGeo = options.cutWedge
+          ? new THREE.CylinderGeometry(radius + 0.015, radius + 0.015, 0.065, 64, 1, false, cutAngle * 0.5, Math.PI * 2 - cutAngle)
+          : new THREE.CylinderGeometry(radius + 0.01, radius + 0.015, 0.065, 64);
+        const ganacheTop = new THREE.Mesh(ganacheGeo, ganacheMat);
+        ganacheTop.position.y = height / 2 + 0.015;
+        ganacheTop.castShadow = true;
+        tier.add(ganacheTop);
+
+        // Organic Hand-Poured Ganache Drips (skip the cut-out wedge if cutWedge)
+        const dripCount = Math.floor(radius * 17);
+        for (let i = 0; i < dripCount; i++) {
+          const a = (i / dripCount) * Math.PI * 2 + Math.sin(i * 4.7) * 0.08;
+          if (options.cutWedge && (a < cutAngle * 0.55 || a > Math.PI * 2 - cutAngle * 0.55)) continue;
+          const dLen = 0.12 + ((i * 11 + 5) % 7) * 0.068;
+          const r = radius + 0.01;
+          const dripCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(Math.sin(a) * r, height / 2 + 0.02, Math.cos(a) * r),
+            new THREE.Vector3(Math.sin(a + 0.015) * (r + 0.008), height / 2 - dLen * 0.5, Math.cos(a + 0.015) * (r + 0.008)),
+            new THREE.Vector3(Math.sin(a) * (r + 0.005), height / 2 - dLen, Math.cos(a) * (r + 0.005))
+          ]);
+          const tubeR = 0.024 + (i % 3) * 0.009;
+          const dripTube = new THREE.Mesh(new THREE.TubeGeometry(dripCurve, 8, tubeR, 8, false), ganacheMat);
+          tier.add(dripTube);
+
+          const dripTip = new THREE.Mesh(new THREE.SphereGeometry(tubeR * 1.25, 10, 10), ganacheMat);
+          dripTip.scale.set(1, 1.35, 1);
+          dripTip.position.set(Math.sin(a) * (r + 0.005), height / 2 - dLen, Math.cos(a) * (r + 0.005));
+          tier.add(dripTip);
+        }
+
+        // Piped Buttercream Rosettes around the base
+        const rosCount = Math.floor(radius * 13);
+        for (let i = 0; i < rosCount; i++) {
+          const a = (i / rosCount) * Math.PI * 2;
+          if (options.cutWedge && (a < cutAngle * 0.6 || a > Math.PI * 2 - cutAngle * 0.6)) continue;
+          const ros = createPipedRosette(0xfff8f0);
+          ros.scale.setScalar(0.75);
+          ros.position.set(Math.sin(a) * (radius + 0.02), -height / 2 + 0.01, Math.cos(a) * (radius + 0.02));
+          ros.rotation.y = a;
+          tier.add(ros);
+        }
+
+        // Artisanal Top Rim Decorations (Strawberries, Raspberries, Macarons, Rosettes)
+        if (options.decorateRim) {
+          const itemCount = Math.floor(radius * 7);
+          for (let i = 0; i < itemCount; i++) {
+            const a = (i / itemCount) * Math.PI * 2;
+            if (options.cutWedge && (a < cutAngle * 0.65 || a > Math.PI * 2 - cutAngle * 0.65)) continue;
+            const r = radius - 0.17;
+            const px = Math.sin(a) * r;
+            const pz = Math.cos(a) * r;
+            const py = height / 2 + 0.05;
+
+            if (i % 4 === 0) {
+              const sb = createStrawberry(0.85);
+              sb.position.set(px, py + 0.1, pz);
+              sb.rotation.z = (Math.random() - 0.5) * 0.25;
+              tier.add(sb);
+            } else if (i % 4 === 1) {
+              const rb = createRaspberry(0.95);
+              rb.position.set(px, py + 0.05, pz);
+              tier.add(rb);
+            } else if (i % 4 === 2) {
+              const ros = createPipedRosette(buttercreamHex);
+              ros.position.set(px, py, pz);
+              tier.add(ros);
+            } else {
+              const mac = createMacaron(i % 8 === 3 ? 0xf9a8d4 : 0xa7f3d0, 0xfffbeb);
+              mac.position.set(px, py + 0.08, pz);
+              mac.rotation.y = a;
+              mac.rotation.x = 0.45;
+              tier.add(mac);
+            }
+          }
+        }
+
+        return tier;
+      }
+
+      const tier1 = createArtisanTier(1.75, 0.88, '#fff2e6', '#2e1508', -0.74, { cutWedge: true, decorateRim: true });
+      const tier2 = createArtisanTier(1.26, 0.74, '#fde8f0', '#831843', 0.09, { decorateRim: true });
+      const tier3 = createArtisanTier(0.82, 0.64, '#fef5d8', '#3b1d0e', 0.81, { decorateRim: false });
+      cakeGroup.add(tier1, tier2, tier3);
+
+      // Crown of Strawberries, Raspberries, Macarons & Dark Chocolate Shards on Top Tier
+      const chocShardMat = new THREE.MeshPhysicalMaterial({
+        color: 0x261207,
+        roughness: 0.18,
+        clearcoat: 0.85,
+        side: THREE.DoubleSide
+      });
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.45;
+        const sb = createStrawberry(0.92);
+        sb.position.set(Math.sin(a) * 0.56, 0.43, Math.cos(a) * 0.56);
+        tier3.add(sb);
+
+        const rb = createRaspberry(0.85);
+        rb.position.set(Math.sin(a + 0.3) * 0.62, 0.38, Math.cos(a + 0.3) * 0.62);
+        tier3.add(rb);
+
+        // Angled Dark Chocolate Shard
+        const shardGeo = new THREE.ConeGeometry(0.11, 0.32, 3);
+        shardGeo.scale(1, 1, 0.12);
+        const shard = new THREE.Mesh(shardGeo, chocShardMat);
+        shard.position.set(Math.sin(a + 0.52) * 0.48, 0.44, Math.cos(a + 0.52) * 0.48);
+        shard.rotation.set(-0.25, a, 0.18);
+        tier3.add(shard);
+      }
+
+      // Realistic Cut Cake Slice that glides out of the cutWedge opening!
+      const sliceGroup = new THREE.Group();
+      const spongeMat = new THREE.MeshStandardMaterial({
+        map: spongeTex,
+        bumpMap: spongeTex,
+        bumpScale: 0.035,
+        roughness: 0.82
+      });
+      const fillingMat = new THREE.MeshStandardMaterial({ color: 0xfffaf2, roughness: 0.34 });
+      const jamMat = new THREE.MeshPhysicalMaterial({ color: 0x9f1239, roughness: 0.14, clearcoat: 0.85 });
+      const sliceGanacheMat = new THREE.MeshPhysicalMaterial({ color: 0x2e1508, roughness: 0.12, clearcoat: 0.95 });
+
+      // Match the ~40 deg wedge cut-out from tier1 (radius 1.75)
+      const sliceWedge = new THREE.Shape();
+      sliceWedge.moveTo(0, 0);
+      const halfAngle = Math.PI * 0.102;
+      sliceWedge.lineTo(Math.sin(halfAngle) * 1.72, Math.cos(halfAngle) * 1.72);
+      sliceWedge.absarc(0, 0, 1.72, Math.PI / 2 - halfAngle, Math.PI / 2 + halfAngle, false);
+      sliceWedge.closePath();
+
+      function makeWedgeLayer(thickness, mat, yOffset) {
+        const geo = new THREE.ExtrudeGeometry(sliceWedge, { depth: thickness, bevelEnabled: false });
+        geo.rotateX(-Math.PI / 2);
+        const m = new THREE.Mesh(geo, mat);
+        m.position.y = yOffset;
+        m.castShadow = true;
+        return m;
+      }
+
+      sliceGroup.add(makeWedgeLayer(0.32, spongeMat, -0.43));
+      sliceGroup.add(makeWedgeLayer(0.08, fillingMat, -0.11));
+      sliceGroup.add(makeWedgeLayer(0.05, jamMat, -0.03));
+      sliceGroup.add(makeWedgeLayer(0.07, fillingMat, 0.02));
+      sliceGroup.add(makeWedgeLayer(0.30, spongeMat, 0.09));
+      sliceGroup.add(makeWedgeLayer(0.06, sliceGanacheMat, 0.39));
+
+      const sliceBerry = createStrawberry(0.88);
+      sliceBerry.position.set(0, 0.56, 1.25);
+      sliceGroup.add(sliceBerry);
+
+      sliceGroup.position.set(0, -0.74, 0);
+      cakeGroup.add(sliceGroup);
+
+      // Orbiting Golden Dust & Sugar Pearls
+      const toppingGroup = new THREE.Group();
+      cakeGroup.add(toppingGroup);
+
+      const sprinkleColors = [0xf6c453, 0xf472b6, 0xfef3c7, 0xe11d48];
+      const sprinkles = [];
+      for (let i = 0; i < 28; i++) {
+        const sMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.035 + (i % 3) * 0.012, 10, 10),
+          new THREE.MeshStandardMaterial({
+            color: sprinkleColors[i % sprinkleColors.length],
+            metalness: i % 2 === 0 ? 0.75 : 0.15,
+            roughness: 0.22,
+            emissive: sprinkleColors[i % sprinkleColors.length],
+            emissiveIntensity: 0.14
+          })
+        );
+        const angle = (i / 28) * Math.PI * 2;
+        const rad = 2.05 + (i % 4) * 0.24;
+        const y = -0.8 + (i % 6) * 0.42;
+        sMesh.position.set(Math.cos(angle) * rad, y, Math.sin(angle) * rad);
+        toppingGroup.add(sMesh);
+        sprinkles.push({ mesh: sMesh, baseAngle: angle, rad, baseY: y });
+      }
+
+      // 6 Realistic Striped Birthday Candles on Top Tier with Shader Flames
+      const cakeFlames = [];
+      const candlePalette = ['#f472b6', '#38bdf8', '#a855f7', '#fbbf24', '#34d399', '#fb7185'];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const r = 0.34;
+        const cTex = makeStripedCandleTexture('#ffffff', candlePalette[i]);
+        const miniCandle = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.032, 0.032, 0.42, 16),
+          new THREE.MeshStandardMaterial({ map: cTex, roughness: 0.32 })
+        );
+        miniCandle.position.set(Math.cos(a) * r, 0.55, Math.sin(a) * r);
+        miniCandle.castShadow = true;
+        tier3.add(miniCandle);
+
+        const miniWick = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.007, 0.007, 0.06, 6),
+          new THREE.MeshBasicMaterial({ color: 0x1f2937 })
+        );
+        miniWick.position.set(Math.cos(a) * r, 0.78, Math.sin(a) * r);
+        tier3.add(miniWick);
+
+        const miniFlameGroup = new THREE.Group();
+        miniFlameGroup.position.set(Math.cos(a) * r, 0.80, Math.sin(a) * r);
+        const mf1 = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.24, 4, 8), flameShaderMat);
+        mf1.position.y = 0.1;
+        const mf2 = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.24, 4, 8), flameShaderMat);
+        mf2.position.y = 0.1;
+        mf2.rotation.y = Math.PI / 2;
+        miniFlameGroup.add(mf1, mf2);
+        tier3.add(miniFlameGroup);
+        cakeFlames.push(miniFlameGroup);
+      }
+
+      const cakeCandleLight = new THREE.PointLight(0xffb74d, 1.8, 9);
+      cakeCandleLight.position.set(0, 2.1, 0);
+      cakeGroup.add(cakeCandleLight);
+
+      // --- 3D GIFT BOXES GROUP (STAGE 4) ---
+      const giftsGroup = new THREE.Group();
+      giftsGroup.visible = false;
+      scene.add(giftsGroup);
+
+      // Procedural Linen/Matte Wrapping Paper Bump Texture
+      function makeWrapPaperBump() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 256; i += 4) {
+          ctx.strokeStyle = i % 8 === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)';
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
+        }
+        const t = new THREE.CanvasTexture(c);
+        t.wrapS = THREE.RepeatWrapping;
+        t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(2, 2);
+        return t;
+      }
+      const wrapBumpTex = makeWrapPaperBump();
+      const shadowTex = makeGlowTexture('rgba(0,0,0,0.55)', 'rgba(0,0,0,0.22)', 'rgba(0,0,0,0)');
+
+      const giftConfigs = [
+        { boxColor: 0x9f1239, ribbonColor: 0xeab308, x: -2.05 }, // Deep Velvet Rose & Satin Gold
+        { boxColor: 0x3b0764, ribbonColor: 0xf9a8d4, x: 0.0 },   // Royal Plum & Blush Silk
+        { boxColor: 0x064e3b, ribbonColor: 0xfde68a, x: 2.05 }   // Forest Emerald & Champagne
+      ];
+
+      const giftBoxes = [];
+      giftConfigs.forEach((cfg, idx) => {
+        const g = new THREE.Group();
+        const homePos = new THREE.Vector3(cfg.x, -0.85, 0);
+        g.position.copy(homePos);
+        g.rotation.set(0.14, (idx - 1) * -0.18, 0);
+
+        const boxMat = new THREE.MeshPhysicalMaterial({
+          color: cfg.boxColor,
+          bumpMap: wrapBumpTex,
+          bumpScale: 0.012,
+          roughness: 0.62,
+          metalness: 0.04,
+          clearcoat: 0.12
+        });
+        const ribMat = new THREE.MeshPhysicalMaterial({
+          color: cfg.ribbonColor,
+          bumpMap: wrapBumpTex,
+          bumpScale: 0.008,
+          metalness: 0.35,
+          roughness: 0.24,
+          clearcoat: 0.65,
+          clearcoatRoughness: 0.2
+        });
+
+        // Soft Contact Shadow beneath each box
+        const shadowPlane = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.7, 1.7),
+          new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+        );
+        shadowPlane.rotation.x = -Math.PI / 2;
+        shadowPlane.position.y = -0.44;
+        g.add(shadowPlane);
+
+        // Box Base
+        const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.82, 1.06), boxMat);
+        baseMesh.castShadow = true;
+        baseMesh.receiveShadow = true;
+        g.add(baseMesh);
+
+        // Crossed Satin Ribbons on Base
+        const rib1 = new THREE.Mesh(new THREE.BoxGeometry(1.075, 0.825, 0.15), ribMat);
+        const rib2 = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.825, 1.075), ribMat);
+        g.add(rib1, rib2);
+
+        // Lid Group (realistic overhanging lip + folded ribbon bow)
+        const lidGroup = new THREE.Group();
+        lidGroup.position.y = 0.42;
+        const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(1.13, 0.19, 1.13), boxMat);
+        lidMesh.castShadow = true;
+        const lidRib1 = new THREE.Mesh(new THREE.BoxGeometry(1.145, 0.198, 0.16), ribMat);
+        const lidRib2 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.198, 1.145), ribMat);
+        lidGroup.add(lidMesh, lidRib1, lidRib2);
+
+        // Realistic Folded Satin Bow Loops + Ribbon Tails
+        for (let b = 0; b < 4; b++) {
+          const loop = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.036, 12, 26), ribMat);
+          loop.scale.set(1.25, 0.85, 0.7);
+          loop.position.y = 0.16;
+          loop.rotation.y = (b / 4) * Math.PI * 2 + Math.PI / 4;
+          loop.rotation.x = Math.PI / 3.2;
+          lidGroup.add(loop);
+        }
+        const bowKnot = new THREE.Mesh(new THREE.SphereGeometry(0.065, 14, 14), ribMat);
+        bowKnot.scale.set(1.1, 0.8, 1.1);
+        bowKnot.position.y = 0.15;
+        lidGroup.add(bowKnot);
+        g.add(lidGroup);
+
+        // Invisible Hit Box for Easy Touch/Click
+        const hitBox = new THREE.Mesh(
+          new THREE.BoxGeometry(1.4, 1.4, 1.4),
+          new THREE.MeshBasicMaterial({ visible: false })
+        );
+        hitBox.position.y = 0.15;
+        hitBox.userData.giftIdx = idx;
+        g.add(hitBox);
+
+        giftsGroup.add(g);
+        giftBoxes.push({
+          group: g,
+          lid: lidGroup,
+          hitBox,
+          homePos,
+          targetPos: homePos.clone(),
+          targetScale: 1.0,
+          lidTargetY: 0.42,
+          lidTargetRotX: 0
+        });
+      });
+
+      function selectGiftBox(idx) {
+        selectedGiftIdx = idx;
+        giftOpened = false;
+        giftsTitle.textContent = 'Gift ' + (idx + 1);
+        giftsSubtitle.textContent = 'Tap to see your gift';
+        giftsBackBtn.classList.remove('hidden');
+        giftPreviewCard.classList.add('hidden');
+
+        giftBoxes.forEach((gb, i) => {
+          if (i === idx) {
+            gb.group.visible = true;
+            gb.targetPos.set(0, -0.78, 1.75); // Zoom forward & center
+            gb.targetScale = 1.58;            // Become larger
+          } else {
+            gb.group.visible = false;
+          }
+        });
+      }
+
+      function openSelectedGift() {
+        if (selectedGiftIdx < 0) return;
+        giftOpened = true;
+        const gb = giftBoxes[selectedGiftIdx];
+        gb.lidTargetY = 0.85;
+        gb.lidTargetRotX = -0.55;
+        giftsTitle.parentElement.classList.add('hidden');
+        giftsBackBtn.classList.add('hidden');
+
+        if (selectedGiftIdx === 0) {
+          giftPreviewTitle.textContent = 'Flowers for you';
+          giftPreviewImg.src = gift1Asset.src;
+          giftPreviewImg.classList.remove('hidden');
+          giftSoonBox.classList.add('hidden');
+        } else if (selectedGiftIdx === 1) {
+          giftPreviewTitle.textContent = 'A letter for you';
+          giftPreviewImg.src = gift2Asset.src;
+          giftPreviewImg.classList.remove('hidden');
+          giftSoonBox.classList.add('hidden');
+        } else {
+          giftPreviewTitle.textContent = 'Gift 3';
+          giftPreviewImg.classList.add('hidden');
+          giftSoonBox.classList.remove('hidden');
+        }
+
+        giftPreviewCard.classList.remove('hidden');
+        if (typeof confetti === 'function') {
+          confetti({
+            particleCount: 70,
+            spread: 65,
+            origin: { y: 0.55 },
+            colors: ['#f6c453', '#f472b6', '#a855f7', '#ffffff']
+          });
+        }
+      }
+
+      // --- Scroll Handling for Cake Animation ---
+      function updateScrollProgress() {
+        if (currentStage !== 'cake') return;
+        const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        targetScrollProgress = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+
+        const pct = Math.round(targetScrollProgress * 100);
+        scrollProgressBar.style.height = pct + '%';
+        scrollPct.textContent = pct + '%';
+      }
+
+      window.addEventListener('scroll', updateScrollProgress, { passive: true });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // --- Main Animation Loop ---
+      const clock = new THREE.Clock();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const t = clock.getElapsedTime();
+        flameShaderMat.uniforms.uTime.value = t;
+
+        starField.rotation.y = t * 0.022;
+        starField.rotation.x = Math.sin(t * 0.08) * 0.04;
+
+        if (currentStage === 'intro') {
+          introElapsed += 0.016;
+          const loopWave = (Math.sin(introElapsed * 0.65 - Math.PI / 2) + 1) * 0.5;
+          camera.position.set(Math.sin(t * 0.35) * 0.55, Math.cos(t * 0.25) * 0.28, 9.6 - loopWave * 3.4);
+          camera.lookAt(0, 0, 0);
+          introParticles.rotation.z = t * 0.18;
+          introParticles.rotation.y = Math.sin(t * 0.4) * 0.25;
+          introHaloRing.rotation.x = Math.sin(t * 0.45) * 0.4;
+          introHaloRing.rotation.y = t * 0.32;
+          introInnerRing.rotation.x = -Math.cos(t * 0.38) * 0.5;
+          introInnerRing.rotation.y = -t * 0.42;
+        } else if (currentStage === 'gate') {
+          camera.position.set(0, 0.4, 7.5);
+          camera.lookAt(0, 0, 0);
+        } else if (currentStage === 'candle') {
+          camera.position.set(0, 0.35, 6.2);
+          camera.lookAt(0, -0.25, 0);
+          candleGroup.rotation.y = Math.sin(t * 0.32) * 0.12;
+
+          if (!candleExtinguished) {
+            const flicker = Math.sin(t * 14) * 0.38 + Math.cos(t * 23) * 0.16;
+            candleLight.intensity = 4.0 + flicker;
+            flameHalo.material.opacity = 0.72 + Math.sin(t * 12) * 0.09;
+            candleGlowBackdrop.material.opacity = 0.38 + Math.sin(t * 11) * 0.05;
+          } else {
+            extinguishProgress = Math.min(1, extinguishProgress + 0.042);
+            darkFadeProgress = Math.min(1, darkFadeProgress + 0.036);
+            const s = Math.max(0.001, 1 - extinguishProgress);
+            flameMesh.scale.set(s, s, s);
+            flameShaderMat.uniforms.uOpacity.value = Math.max(0, 1 - extinguishProgress);
+            flameHalo.material.opacity = Math.max(0, 0.78 * (1 - extinguishProgress));
+            candleGlowBackdrop.material.opacity = Math.max(0, 0.42 * (1 - darkFadeProgress));
+            if (extinguishProgress >= 1) {
+              flameMesh.visible = false;
+              flameHalo.visible = false;
+            }
+            // Drop scene all the way into darkness before cake reveal
+            const fade = Math.max(0, 1 - darkFadeProgress);
+            candleLight.intensity = 4.0 * fade;
+            hemiLight.intensity = 0.06 * fade;
+            keyLight.intensity = 0.08 * fade;
+            fillLight.intensity = 0.04 * fade;
+            rimLight.intensity = 0.12 * fade;
+            starMat.opacity = 0.14 * fade;
+            waxBody.material.emissiveIntensity = 0.28 * fade;
+            waxPoolGlow.material.emissiveIntensity = 0.95 * fade;
+            wickEmber.material.emissiveIntensity = Math.max(0, 2.6 * (1 - extinguishProgress * 1.15));
+
+            smokeParticles.forEach(p => {
+              p.life += 0.016;
+              if (p.life > p.delay) {
+                const age = p.life - p.delay;
+                p.mesh.position.x += p.vx + Math.sin(t * 3.5 + p.delay * 10) * 0.0045;
+                p.mesh.position.y += p.vy;
+                p.mesh.position.z += p.vz;
+                const sc = 0.22 + age * 0.65;
+                p.mesh.scale.set(sc, sc, 1);
+                p.mesh.material.opacity = Math.max(0, 0.45 - age * 0.35);
+              }
+            });
+          }
+        } else if (currentStage === 'cake') {
+          scrollProgress += (targetScrollProgress - scrollProgress) * 0.08;
+          const p = scrollProgress;
+
+          const camAngle = p * Math.PI * 2.2;
+          const camRadius = 6.9 - Math.sin(p * Math.PI) * 1.25;
+          const camY = 3.0 - p * 1.35 + Math.sin(p * Math.PI) * 0.35;
+          camera.position.set(Math.sin(camAngle) * camRadius, camY, Math.cos(camAngle) * camRadius);
+          camera.lookAt(0, 0.02, 0);
+
+          cakeGroup.rotation.y = p * Math.PI * 1.5 + t * 0.14;
+          cakeGroup.position.y = Math.sin(t * 1.4) * 0.03;
+
+          const explode = Math.sin(Math.min(1, Math.max(0, (p - 0.15) / 0.65)) * Math.PI);
+          tier1.position.y = -0.74 - explode * 0.15;
+          tier2.position.y = 0.09 + explode * 0.44;
+          tier3.position.y = 0.81 + explode * 0.96;
+
+          // Slide the real wedge slice smoothly out of the cut-away opening!
+          const sliceAmt = Math.sin(Math.min(1, Math.max(0, (p - 0.42) / 0.45)) * Math.PI);
+          sliceGroup.position.z = sliceAmt * 1.15;
+          sliceGroup.position.y = -0.74 - explode * 0.15 + sliceAmt * 0.18;
+
+          sprinkles.forEach((sp, idx) => {
+            const a = sp.baseAngle + p * 3.5 + t * 0.32;
+            const r = sp.rad + explode * 0.55;
+            sp.mesh.position.set(Math.cos(a) * r, sp.baseY + Math.sin(t * 2 + idx) * 0.12, Math.sin(a) * r);
+          });
+
+          cakeFlames.forEach((fl, idx) => {
+            const fScale = 0.92 + Math.sin(t * 12 + idx * 1.7) * 0.12;
+            fl.scale.set(1, fScale, 1);
+          });
+          cakeCandleLight.intensity = 1.6 + Math.sin(t * 12) * 0.2;
+        } else if (currentStage === 'gifts') {
+          // Responsive camera distance so all 3 gift boxes fit on mobile & desktop
+          const isNarrow = window.innerWidth < 640;
+          const targetCamZ = selectedGiftIdx === -1 ? (isNarrow ? 11.8 : 6.8) : (isNarrow ? 7.6 : 5.6);
+          const targetCamY = selectedGiftIdx === -1 ? 0.55 : 0.32;
+          camera.position.x += (0 - camera.position.x) * 0.1;
+          camera.position.y += (targetCamY - camera.position.y) * 0.1;
+          camera.position.z += (targetCamZ - camera.position.z) * 0.1;
+          camera.lookAt(0, -0.78, 0);
+
+          giftBoxes.forEach((gb, idx) => {
+            if (!gb.group.visible) return;
+            const isHovered = (hoveredGiftIdx === idx);
+            const destPos = gb.targetPos.clone();
+            if (selectedGiftIdx === -1 && isNarrow) {
+              destPos.x = gb.homePos.x * 0.72; // Bring outer boxes closer on phone
+            }
+            if (isHovered && selectedGiftIdx === -1) {
+              destPos.y += 0.22;
+              destPos.z += 0.35;
+            }
+
+            gb.group.position.lerp(destPos, 0.14);
+            const mobileScale = (selectedGiftIdx === -1 && isNarrow) ? 0.72 : (isNarrow ? 0.85 : 1.0);
+            const destScale = gb.targetScale * mobileScale * (isHovered ? 1.14 : 1.0);
+            const curS = gb.group.scale.x;
+            gb.group.scale.setScalar(curS + (destScale - curS) * 0.14);
+
+            const targetRotY = selectedGiftIdx === idx ? 0.15 : (isHovered ? 0.08 : (idx - 1) * -0.18);
+            gb.group.rotation.y += (targetRotY - gb.group.rotation.y) * 0.12;
+
+            gb.lid.position.y += (gb.lidTargetY - gb.lid.position.y) * 0.12;
+            gb.lid.rotation.x += (gb.lidTargetRotX - gb.lid.rotation.x) * 0.12;
+          });
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      animate();
+    })();
+  </script>
+</body>
+</html>
